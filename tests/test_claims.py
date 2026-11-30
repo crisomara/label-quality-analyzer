@@ -84,6 +84,11 @@ def test_confusion_pairs_and_mturk_backing(val):
     confirmed = [r for r in records if r["mturk"]["given"] < 3]
     assert len(confirmed) == 54
     assert sum(r["mturk"]["guessed"] >= 3 for r in confirmed) == 18
+    # The other 36: no answer has a majority (32), or a majority says neither (4).
+    assert sum(max(r["mturk"].values()) < 3 for r in confirmed) == 32
+    assert sum(r["mturk"]["neither"] >= 3 for r in confirmed) == 4
+    # Counting "both" votes as support for the suggested label.
+    assert sum(r["mturk"]["guessed"] + r["mturk"]["both"] >= 3 for r in confirmed) == 33
 
 
 def test_review_queue_has_one_category():
@@ -103,6 +108,22 @@ def test_before_after_table(val):
     assert (full[0], full[1000], full[5320]) == (0.8234, 0.8326, 0.8683)
 
 
+def test_withdrawn_wording_is_gone():
+    withdrawn = [
+        "real negative result",  # the near-duplicate check is same-label only
+        "needle in a",  # precision is measured in a pool with a 19.6% base rate
+        "MTurk-guessed",  # the replacement label is cleanlab's 2021 guess
+        "confirmed-clean",  # the 221 images are reviewed images whose label was kept
+        "well-calibrated",  # calibration was never measured
+        "Confidence Trap",  # framed the withdrawn "better classifier catches fewer" reading
+        "dominate even more sharply",
+    ]
+    files = ["README.md", "app.py", "reports/case_study.md", "docs/index.html", *sorted(
+        str(p.relative_to(ROOT)) for p in (ROOT / "notebooks").glob("*.ipynb"))]
+    found = [(f, w) for f in files for w in withdrawn if w in (ROOT / f).read_text(encoding="utf-8")]
+    assert not found, found
+
+
 def test_demo_shows_the_base_rate_next_to_the_precision():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
     at.run()
@@ -113,6 +134,12 @@ def test_demo_shows_the_base_rate_next_to_the_precision():
     captions = " ".join(c.value for c in at.caption)
     assert "didn't move accuracy" not in captions
     assert "no control arm" in captions
+    assert "86.8% on the full test set and 56.1% on the 221-image subset" in captions
+    # The info box explains precision with the pool's base rate, not the 0.5%
+    # whole-test-set error rate (precision is never measured outside the pool).
+    info = " ".join(i.value for i in at.info)
+    assert "needle" not in info and "0.5%" not in info
+    assert "275 reviewed images, where 19.6% are confirmed errors" in info
     chart_specs = "".join(c.proto.spec for c in at.get("plotly_chart"))
     assert "suggested by cleanlab" in chart_specs
     assert "MTurk-guessed" not in chart_specs

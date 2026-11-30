@@ -206,14 +206,17 @@ with st.container(border=True):
         "and whether correcting the flagged images actually improves the model."
     )
 
+_pool_overview = live_pool_stats(val_df)
 st.info(
     "This project asks two separate questions, and it's easy to conflate them: "
     "**(1) how well does the model classify images?** (see the *Classifier "
     "performance* tab) and **(2) how well does an automated QA process catch "
     "mislabeled images in an already-clean dataset?** (see *Review queue explorer* "
-    "and *Where the errors live*). A low QA precision/recall doesn't mean the "
-    "classifier itself is bad — it means finding a 0.5%-error-rate needle in a "
-    "haystack is a much harder task than ordinary classification.",
+    "and *Where the errors live*). A low QA precision or recall doesn't mean the "
+    "classifier itself is bad. Precision is measured only inside the "
+    f"{_pool_overview['n_reviewed']} reviewed images, where "
+    f"{_pool_overview['base_rate']:.1%} are confirmed errors, and the flags do no better than "
+    "that base rate; see the *Review queue explorer* tab.",
     icon="ℹ️",
 )
 
@@ -436,8 +439,9 @@ with tab_findings:
         f"and the {n_clean}-image subset stays within its noise ({clean[0]:.1%} at K = 0, "
         f"{clean[1000]:.1%} at K = 1,000; the standard error is about {100 * se_clean:.1f} "
         "points). "
-        f"Replacing all {k_all:,} flagged training labels gives {full[k_all]:.1%} and "
-        f"{clean[k_all]:.1%}. This is self-training: each K was run once, with no control "
+        f"Replacing all {k_all:,} flagged training labels gives {full[k_all]:.1%} on the "
+        f"full test set and {clean[k_all]:.1%} on the {n_clean}-image subset. This is "
+        "self-training: each K was run once, with no control "
         "arm (dropping the flagged rows, or relabelling random rows), so it cannot show "
         "whether the gain comes from fixing real errors or from making the labels agree "
         "with the model. No human review was tested."

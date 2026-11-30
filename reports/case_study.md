@@ -264,8 +264,10 @@ once per K, and evaluates on two test-set slices:
   the baseline gets 46.2% of them right);
 - the full 10,000-image test set, with the 54 confirmed errors relabelled to the
   label cleanlab's 2021 run suggested. An MTurk majority picked that suggested label
-  for only 18 of the 54; for the other 36 the workers rejected the given label but
-  did not agree on a replacement.
+  for only 18 of the 54. For the other 36, no answer got a majority of the five
+  votes (32) or a majority said neither label fits (4). Counting the "both" votes
+  (a worker who accepted either label) as support, a majority backs the suggested
+  label for 33 of the 54.
 
 | items corrected (of 5,320 flagged train images) | accuracy, 221-image reviewed clean subset | accuracy, full corrected test set |
 |---|---|---|
