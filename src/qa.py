@@ -14,9 +14,9 @@ def get_out_of_fold_pred_probs(
 ) -> np.ndarray:
     """Cross-validated logistic regression on frozen embeddings -> out-of-fold
     predicted class probabilities, shape (N, num_classes). This is the standard
-    cleanlab-recommended way to get the well-calibrated `pred_probs` confident
-    learning needs, without any data leakage (every prediction comes from a
-    fold the example itself was held out of)."""
+    cleanlab-recommended way to get the out-of-sample `pred_probs` confident
+    learning needs (every prediction comes from a fold the example itself was
+    held out of). Their calibration is not measured anywhere in this project."""
     clf = LogisticRegression(max_iter=2000, C=1.0)
     skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
     pred_probs = cross_val_predict(

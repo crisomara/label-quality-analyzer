@@ -11,38 +11,67 @@ whether it *looks* like it works.
 **The question:** how do you know if your training data's labels are actually
 correct, and can you trust an automated QA process to catch the bad ones?
 
-📄 **[Read the case study](reports/case_study.md)** — full methodology, every number sourced to a notebook cell, including the parts that didn't go as expected
-🖥️ **[Live demo](https://label-quality-analyzer.streamlit.app/)** — browse the flagged review queue image-by-image and see precision/recall computed live against the published ground truth
+📄 **[Read the case study](reports/case_study.md)**: full methodology and results, including the parts that didn't go as expected
+🖥️ **[Live demo](https://label-quality-analyzer.streamlit.app/)**: browse the flagged review queue image by image and see precision, recall and the base rate computed live against the published ground truth
 
 ## Results
 
+Ground truth exists only for the 275 test images that the original 2021 cleanlab run
+flagged and sent to five Mechanical Turk workers each; 54 of them are confirmed errors.
+
 | Metric | Value | Definition |
 |---|---|---|
-| **Precision** (within the reviewed pool) | **20.2%** (23/114) | of flagged test images with known ground truth, how many are real confirmed errors |
-| **Recall** (of all known errors) | **42.6%** (23/54) | of the 54 published, human-confirmed label errors, how many our pipeline also caught |
+| **Recall** (of all known errors) | **42.6%** (23/54) | of the 54 published, human-confirmed label errors, how many this pipeline also flagged |
+| Test images flagged | 11.2% (1,119/10,000) | flagging that many test images at random would catch about 6 of the 54 |
+| **Precision** (within the reviewed pool) | **20.2%** (23/114) | of the flagged test images that have ground truth, how many are confirmed errors |
+| **Base rate** (reviewed pool) | **19.6%** (54/275) | share of confirmed errors among all 275 reviewed images: the precision a random pick from the pool would get |
 | Baseline classifier accuracy | 82.9% | 5-fold cross-validated logistic regression on frozen MobileNetV2 embeddings |
 | Images flagged | 6,439 / 60,000 (10.7%) | `cleanlab` confident learning, full CIFAR-10 (train + test) |
 
+The validation numbers are recomputed from `demo_assets/test_validation.parquet` and
+`demo_assets/summary.json` by `tests/test_claims.py`, which fails if any of them stops
+matching.
+
 **Headline findings:**
-- The pipeline catches real, independently-verified label errors — but well over
-  half of the known errors slip through. That's reported as a real limitation of
-  this specific CPU-only pipeline, not smoothed over.
-- **A more accurate baseline classifier caught *fewer* known errors, not more.** An
-  earlier run at native 32x32 resolution (58.5% baseline accuracy) recovered 63%
-  recall; fixing a resize bug that raised accuracy to 82.9% *dropped* recall to
-  43%. Confident learning's flag rate is directly coupled to how confident the
-  underlying classifier is — see the case study's "what surprised us" section.
-- **Correcting a small slice of the flagged review queue didn't help** in a
-  before/after retraining simulation — accuracy was flat or slightly worse for
-  every correction size up to 1,000 images. Only correcting nearly the entire
-  flagged training set (5,320 images) produced a clear improvement (+9.9 points on
-  a confirmed-clean eval subset). At ~20% flagged-item precision, naively
-  auto-accepting the model's guess for a handful of top flags isn't obviously
-  better than doing nothing — a human-in-the-loop review step matters.
-- The hypothesized visually-confusable class pairs (cat/dog, automobile/truck)
-  really do dominate the confirmed errors — but so does an unhypothesized one,
-  airplane/ship, likely driven by shared sky/water backgrounds rather than the
-  object itself.
+- **Inside the reviewed pool, the flag does no better than chance.** The precision
+  of 20.2% is the same as the pool's base rate of 19.6%. The pipeline flags 42.6% of
+  the confirmed errors (23/54) and 41.2% of the candidates that MTurk workers rejected
+  (91/221), so it does not tell the two apart. Picking 114 of the 275 images at random
+  gives 23 or more errors about half the time (P = 0.48, hypergeometric). The queue
+  ranking does a little better among the flagged pool images (4 of the top 10 and 15
+  of the top 50 are errors), but on counts this small that is a lead, not a result.
+- **Across the whole test set, the flags do find known errors, mostly by agreeing
+  with the 2021 run.** The pipeline flags 11.2% of test images and catches 42.6% of
+  the known errors, about 3.8 times what random flagging would catch. That lift comes
+  from overlap with the 2021 candidate pool: the pipeline flags 41.5% of those 275
+  images (114) but 10.3% of the other test images (1,005 of 9,725). More than half of
+  the known errors (31 of 54) are still missed.
+- **The precision of the 1,005 flags outside the pool is unknown.** Nobody reviewed
+  those images. The only firm bound over all 1,119 test flags is 2.1% (23/1,119); the
+  true figure could be much higher, since some of those flags may be errors the 2021
+  run missed.
+- **The correction experiment is self-training without a control.** It overwrites
+  the top-K flagged training labels with the model's own predictions and refits once.
+  Up to K = 1,000, accuracy on 221 reviewed test images whose label MTurk workers kept
+  stays within its noise (46.2% at K = 0, 44.8% at K = 1,000, standard error about 3.4
+  points), while accuracy on the full test set rises from 82.3% to 83.3%. Relabelling
+  all 5,320 flagged training images gives 56.1% on the 221-image subset and 86.8% on
+  the full test set. With one run and no control arm (dropping the flagged rows, or
+  relabelling random rows), this cannot show whether the gain comes from fixing real
+  label errors or from making the labels agree with the model.
+- **An earlier, less accurate run flagged more and so caught more.** A 32x32 run
+  (58.5% baseline accuracy; its outputs are not in this repo) flagged 29.4% of the
+  dataset and caught 34 of the 54 known errors. Inside the reviewed pool its precision
+  (34/163, 20.9%) was also at the base rate, so neither run separates real errors from
+  rejected candidates; the 32x32 run simply flagged more of the pool (163 of 275,
+  against 114).
+- **Confusable classes account for a third of the confirmed errors.** Cat/dog (9 of
+  54, both directions) and automobile/truck (6) are the two largest pairs, and the
+  four pairs hypothesized up front (cat/dog, automobile/truck, deer/horse,
+  airplane/bird) cover 18 of the 54. An unhypothesized pair ties for third with
+  cat/deer: airplane/ship (5), possibly because both classes are photographed
+  against open sky or water. These pairs use the replacement label that cleanlab's
+  2021 run suggested, which an MTurk majority picked in only some of the 54 cases.
 
 ## Architecture
 
