@@ -145,6 +145,27 @@ def live_precision_recall(df: pd.DataFrame):
         len(confirmed), int(confirmed["cl_flagged"].sum())
 
 
+def live_pool_stats(df: pd.DataFrame) -> dict:
+    """What the precision has to be compared with: the reviewed pool's base rate,
+    the flag rate among confirmed errors and among rejected candidates, and how
+    much more often the pipeline flags pool images than other test images."""
+    reviewed = df["gt_reviewed"].astype(bool)
+    confirmed = df["gt_confirmed_error"].fillna(False).astype(bool) & reviewed
+    flagged = df["cl_flagged"].astype(bool)
+    rejected = reviewed & ~confirmed
+    return {
+        "n_reviewed": int(reviewed.sum()),
+        "n_confirmed": int(confirmed.sum()),
+        "base_rate": confirmed.sum() / reviewed.sum(),
+        "flag_rate_rejected": (flagged & rejected).sum() / rejected.sum(),
+        "n_flagged": int(flagged.sum()),
+        "flag_rate_test": flagged.mean(),
+        "expected_if_random": flagged.mean() * confirmed.sum(),
+        "flag_rate_pool": (flagged & reviewed).sum() / reviewed.sum(),
+        "flag_rate_outside_pool": (flagged & ~reviewed).sum() / (~reviewed).sum(),
+    }
+
+
 def live_classifier_accuracy(df: pd.DataFrame):
     correct = df["true_label_name"] == df["predicted_label_name"]
     overall = correct.mean()
@@ -238,17 +259,28 @@ with tab_queue:
     st.subheader("How well does the QA process catch label errors?")
     precision, recall, n_reviewed_flagged, n_confirmed_in_reviewed, n_confirmed, n_confirmed_caught = \
         live_precision_recall(val_df)
-    k1, k2, k3 = st.columns(3)
+    pool = live_pool_stats(val_df)
+    k1, k2, k3, k4 = st.columns(4)
     k1.metric("Precision (reviewed pool)", f"{precision:.1%}", f"{n_confirmed_in_reviewed}/{n_reviewed_flagged}")
-    k2.metric("Recall (known errors)", f"{recall:.1%}", f"{n_confirmed_caught}/{n_confirmed}")
-    k3.metric("Images flagged", f"{summary['n_flagged']:,}", f"of {summary['n_total']:,} total")
+    k2.metric(
+        "Base rate (reviewed pool)", f"{pool['base_rate']:.1%}",
+        f"{pool['n_confirmed']}/{pool['n_reviewed']}", delta_color="off",
+    )
+    k3.metric("Recall (known errors)", f"{recall:.1%}", f"{n_confirmed_caught}/{n_confirmed}")
+    k4.metric("Images flagged", f"{summary['n_flagged']:,}", f"of {summary['n_total']:,} total")
     st.caption(
-        "Computed live, in this app, by joining the review queue against the "
-        "published `cleanlab/label-errors` ground truth bundled in `demo_assets/` — "
-        "not hardcoded from the case study. Note this measures something different "
-        "from classifier accuracy (previous tab): only 54 of CIFAR-10's 10,000 test "
-        "images have a confirmed label error, so this is a needle-in-a-haystack "
-        "search, not an ordinary classification task."
+        f"Computed live, in this app, from the published `cleanlab/label-errors` ground "
+        f"truth bundled in `demo_assets/`. Ground truth exists only for the "
+        f"{pool['n_reviewed']} test images that the 2021 cleanlab run sent for review, "
+        f"and {pool['base_rate']:.1%} of them are confirmed errors, so a random pick from "
+        f"that pool would get about the same precision as the pipeline. Inside the pool "
+        f"the pipeline flags {recall:.1%} of the confirmed errors and "
+        f"{pool['flag_rate_rejected']:.1%} of the rejected candidates: it does not tell "
+        f"them apart. Across the test set it does find known errors, {n_confirmed_caught} "
+        f"while flagging {pool['flag_rate_test']:.1%} of the images, where random "
+        f"flagging would catch about {pool['expected_if_random']:.0f}. That comes from "
+        f"agreeing with the 2021 run: it flags {pool['flag_rate_pool']:.1%} of the pool "
+        f"and {pool['flag_rate_outside_pool']:.1%} of the other test images."
     )
 
     st.subheader("Prioritized review queue")
@@ -357,7 +389,7 @@ with tab_findings:
     pair_counts["pair"] = pair_counts["true_label_name"] + " → " + pair_counts["gt_guessed_label_name"]
     fig = px.bar(
         pair_counts, x="count", y="pair", orientation="h",
-        title="Top confirmed-error label pairs (given → MTurk-guessed true label)",
+        title="Top confirmed-error label pairs (given → label suggested by cleanlab's 2021 run)",
         color_discrete_sequence=[WARN],
     )
     fig.update_layout(
@@ -365,29 +397,48 @@ with tab_findings:
     )
     st.plotly_chart(fig, width="stretch")
     st.caption(
-        "cat→dog and automobile→truck were the hypothesized confusions going in; "
-        "airplane↔ship shows up too, likely driven by shared sky/water backgrounds "
-        "rather than the object itself — see the case study's “what surprised us” section."
+        "cat→dog and automobile→truck were the hypothesized confusions going in. "
+        "airplane↔ship shows up too, possibly because both classes are often "
+        "photographed against open sky or water. The replacement label is the one "
+        "cleanlab's 2021 run suggested; an MTurk majority picked it for only some of "
+        "the confirmed errors."
     )
 
     st.subheader("Does correcting the flagged queue actually help?")
-    impact = pd.DataFrame(summary["before_after_impact"])
+    impact = pd.DataFrame(summary["before_after_impact"]).set_index("k_corrected")
+    pool = live_pool_stats(val_df)
+    n_clean = pool["n_reviewed"] - pool["n_confirmed"]
     fig2 = go.Figure()
     fig2.add_trace(go.Scatter(
-        x=impact["k_corrected"], y=impact["acc_on_corrected_full_test"],
+        x=impact.index, y=impact["acc_on_corrected_full_test"],
         mode="lines+markers", line_color=DARK,
         marker=dict(color=LIME_MID, size=8),
-        name="Accuracy after correcting top-K",
+        name=f"Full test set ({len(val_df):,} images, confirmed errors relabelled)",
+    ))
+    fig2.add_trace(go.Scatter(
+        x=impact.index, y=impact["acc_on_clean_eval_subset"],
+        mode="lines+markers", line_color=WARN,
+        marker=dict(color=WARN, size=8),
+        name=f"Reviewed images whose label was kept ({n_clean})",
     ))
     fig2.update_layout(
-        title="Before/after retraining simulation: correcting the top-K flagged items",
-        xaxis_title="Images corrected (K)", yaxis_title="Accuracy on corrected full test set",
-        height=380, **PLOTLY_LAYOUT,
+        title="Retraining after replacing the top-K flagged training labels with the model's guess",
+        xaxis_title="Training labels replaced (K)", yaxis_title="Accuracy",
+        yaxis_tickformat=".0%", legend=dict(orientation="h", y=-0.25),
+        height=420, **PLOTLY_LAYOUT,
     )
     st.plotly_chart(fig2, width="stretch")
+    full, clean = impact["acc_on_corrected_full_test"], impact["acc_on_clean_eval_subset"]
+    k_all = int(impact.index.max())
+    se_clean = np.sqrt(clean[0] * (1 - clean[0]) / n_clean)
     st.caption(
-        "Correcting a small slice of the queue (up to 1,000 images) didn't move accuracy. "
-        "Only correcting nearly the entire flagged set (5,320 images) produced a clear "
-        "improvement — at ~20% flagged-item precision, a human review step matters more "
-        "than naively auto-accepting the model's guess for a handful of top flags."
+        f"Up to K = 1,000 the full test set rises from {full[0]:.1%} to {full[1000]:.1%} "
+        f"and the {n_clean}-image subset stays within its noise ({clean[0]:.1%} at K = 0, "
+        f"{clean[1000]:.1%} at K = 1,000; the standard error is about {100 * se_clean:.1f} "
+        "points). "
+        f"Replacing all {k_all:,} flagged training labels gives {full[k_all]:.1%} and "
+        f"{clean[k_all]:.1%}. This is self-training: each K was run once, with no control "
+        "arm (dropping the flagged rows, or relabelling random rows), so it cannot show "
+        "whether the gain comes from fixing real errors or from making the labels agree "
+        "with the model. No human review was tested."
     )

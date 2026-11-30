@@ -4,8 +4,9 @@ Rather than fine-tuning a CNN end-to-end on CIFAR-10 (the approach that caused
 an out-of-memory crash on this same Windows machine during the music-recommender
 project), we do a single frozen forward pass per image through an ImageNet-
 pretrained MobileNetV2 and keep the 1280-dimensional pooled feature vector. Confident
-learning only needs well-calibrated predicted probabilities, and those come
-from training a cheap classifier (logistic regression) on top of these frozen
+learning only needs out-of-sample predicted probabilities (ideally calibrated; that
+was not measured here), and those come from training a cheap classifier (logistic
+regression) on top of these frozen
 embeddings — no GPU, no backprop through the CNN, no long training loop.
 
 **Resize, don't feed native 32x32.** A quick diagnostic (4,000-image subsample,

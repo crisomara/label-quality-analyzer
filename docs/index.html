@@ -109,7 +109,7 @@
     <a href="#question"><span class="num">01</span>The question</a>
     <a href="#pipeline"><span class="num">02</span>The pipeline</a>
     <a href="#works"><span class="num">03</span>Does it work</a>
-    <a href="#reversal"><span class="num">04</span>The reversal</a>
+    <a href="#reversal"><span class="num">04</span>Two runs compared</a>
     <a href="#where"><span class="num">05</span>Where errors live</a>
     <a href="#simulation"><span class="num">06</span>Correcting the queue</a>
     <a href="#limits"><span class="num">07</span>Limitations</a>
@@ -123,7 +123,7 @@
       <p class="dek">A pipeline that flags likely mislabeled CIFAR-10 images with confident learning &mdash; then checks its own flags against a real, independently human-verified answer key, instead of just trusting the algorithm.</p>
       <div class="stat-row">
         <div class="stat"><span class="n">42.6%</span><span class="d">recall against 54 confirmed errors</span></div>
-        <div class="stat"><span class="n">20.2%</span><span class="d">precision within the reviewed pool</span></div>
+        <div class="stat"><span class="n">20.2%</span><span class="d">precision in the reviewed pool, where the base rate is 19.6%</span></div>
         <div class="stat"><span class="n">6,439</span><span class="d">of 60,000 images flagged (10.7%)</span></div>
       </div>
     </div>
@@ -141,7 +141,7 @@
       <div class="track-head"><span class="num">02</span></div>
       <h2>Frozen embeddings, not a trained CNN</h2>
       <div class="prose">
-        <p>CPU-only by design &mdash; a full end-to-end CNN training loop caused an out-of-memory crash on this machine during an earlier project. Instead: a frozen, ImageNet-pretrained <strong>MobileNetV2</strong> does a single forward pass per image, and a 5-fold cross-validated logistic regression on the resulting embeddings supplies the calibrated probabilities confident learning actually needs.</p>
+        <p>CPU-only by design: a full end-to-end CNN training loop caused an out-of-memory crash on this machine during an earlier project. Instead, a frozen, ImageNet-pretrained <strong>MobileNetV2</strong> does a single forward pass per image, and a 5-fold cross-validated logistic regression on the resulting embeddings supplies the out-of-fold probabilities confident learning needs. Their calibration was not measured.</p>
         <p>Native 32&times;32 input was tried first and quietly failed &mdash; MobileNetV2's BatchNorm statistics are tuned for 224px, and a diagnostic sweep across four resolutions showed exactly why:</p>
       </div>
       <div class="table-scroll">
@@ -162,11 +162,15 @@
       <div class="track-head"><span class="num">03</span></div>
       <h2>Does it actually work?</h2>
       <div class="prose">
-        <p>The full pipeline reaches <strong>82.86%</strong> cross-validated accuracy on the 60,000-image baseline classifier, then flags <strong>6,439 images (10.7%)</strong> as likely mislabeled. Scored against the published, human-Mechanical-Turk-verified ground truth &mdash; the project's central, load-bearing result:</p>
+        <p>The full pipeline reaches <strong>82.86%</strong> cross-validated accuracy on the 60,000-image baseline classifier, then flags <strong>6,439 images (10.7%)</strong> as likely mislabeled. Ground truth exists only for the 275 test images that the original 2021 cleanlab run sent to Mechanical Turk workers; 54 of them are confirmed errors. Scored against that answer key:</p>
       </div>
       <div class="verdict-grid">
-        <div class="verdict-card win"><div class="label">Recall</div><div class="winner">42.6%</div><div class="sub">23 of 54 confirmed errors caught</div></div>
-        <div class="verdict-card"><div class="label">Precision</div><div class="winner">20.2%</div><div class="sub">23 of 114 flags in the reviewed pool were real</div></div>
+        <div class="verdict-card win"><div class="label">Recall</div><div class="winner">42.6%</div><div class="sub">23 of 54 confirmed errors caught, while flagging 11.2% of test images</div></div>
+        <div class="verdict-card"><div class="label">Precision vs. base rate</div><div class="winner">20.2% vs. 19.6%</div><div class="sub">23 of 114 flags in the reviewed pool are errors; 54 of all 275 pool images are</div></div>
+      </div>
+      <div class="prose">
+        <p><strong>Inside the reviewed pool, the flag does no better than chance.</strong> It marks 42.6% of the confirmed errors and 41.2% of the candidates the workers rejected, so it does not tell them apart; a random pick of 114 pool images gives 23 or more errors about half the time.</p>
+        <p>Across the whole test set the flags do find known errors: 23 of 54 at an 11.2% flag rate, where random flagging would catch about 6. That lift comes from agreeing with the 2021 run about which images look suspicious. The pipeline flags 41.5% of its 275 candidates and 10.3% of the other test images. Nobody reviewed the 1,005 flags outside the pool, so their precision is unknown; the only firm bound over all 1,119 test flags is 2.1%.</p>
       </div>
       <figure>
         <img src="figures/01_confirmed_error_examples.png" alt="Grid of real CIFAR-10 images confirmed as label errors by the published ground truth">
@@ -176,16 +180,16 @@
 
     <section class="track" id="reversal">
       <div class="track-head"><span class="num">04</span></div>
-      <h2>A more accurate classifier caught fewer errors</h2>
+      <h2>A noisier classifier flagged more, so it caught more</h2>
       <div class="prose">
-        <p>Before settling on the 128px resize, the full pipeline was run once at native 32px resolution &mdash; noisier, but it disagreed with given labels more often, and more of those disagreements turned out to be correct.</p>
+        <p>Before settling on the 128px resize, the full pipeline was run once at native 32px resolution. That run's outputs were not kept, so its figures come from notes made at the time and cannot be reproduced from the repo.</p>
       </div>
       <div class="verdict-grid">
-        <div class="verdict-card"><div class="label">32px run &middot; noisier</div><div class="winner">58.5%</div><div class="sub">baseline accuracy &rarr; 62.96% recall</div></div>
-        <div class="verdict-card win"><div class="label">128px run &middot; chosen</div><div class="winner">82.9%</div><div class="sub">baseline accuracy &rarr; 42.6% recall</div></div>
+        <div class="verdict-card"><div class="label">32px run &middot; noisier</div><div class="winner">58.5%</div><div class="sub">baseline accuracy &rarr; 63.0% recall, 20.9% precision in the pool</div></div>
+        <div class="verdict-card win"><div class="label">128px run &middot; chosen</div><div class="winner">82.9%</div><div class="sub">baseline accuracy &rarr; 42.6% recall, 20.2% precision in the pool</div></div>
       </div>
-      <div class="callout">A better, more confident classifier is <strong>not automatically a better error-finder</strong>. Confident learning's flag rate is directly coupled to how confidently the underlying model behaves &mdash; not just how correct it is.</div>
-      <p class="prose">Both runs are real, honest results from the same pipeline; only the input resolution changed between them. The 128px classifier was kept anyway &mdash; it trades recall for a far more precise, lower-volume flag set a human reviewer could realistically work through.</p>
+      <div class="callout">Both runs sit at the pool's <strong>19.6% base rate</strong>. Neither told real errors apart from rejected candidates; the noisier run simply flagged more of the pool (163 of 275 images, against 114).</div>
+      <p class="prose">Recall here mostly follows how much gets flagged. The 128px classifier was kept because it is more accurate and produces a smaller flag set, not because its flags are more precise.</p>
     </section>
 
     <section class="track" id="where">
@@ -199,28 +203,28 @@
         <figcaption>Fig. 2 &mdash; flag rate by class. Cat and dog are flagged most often &mdash; but they're also the hardest classes for the baseline classifier itself, so raw flag rate alone overstates how much of that is genuine label noise.</figcaption>
       </figure>
       <div class="prose">
-        <p>Airplane&harr;ship shows up strongly in both the confirmed errors and the pipeline's own flags &mdash; unhypothesized, and most likely explained by both classes commonly sharing open sky or water backgrounds at 32px resolution, not object shape.</p>
+        <p>Airplane&harr;ship shows up in both the confirmed errors (5 of 54) and the pipeline's own flags. Nobody hypothesized it; one possible reason is that both classes are often photographed against open sky or water. The four hypothesized pairs cover 18 of the 54 confirmed errors, a third. The pairs use the replacement label that cleanlab's 2021 run suggested, which an MTurk majority picked for 18 of the 54.</p>
       </div>
     </section>
 
     <section class="track" id="simulation">
       <div class="track-head"><span class="num">06</span></div>
-      <h2>Correcting the queue doesn't pay off in small slices</h2>
+      <h2>Correcting the queue: self-training without a control</h2>
       <div class="prose">
-        <p>The working hypothesis was that correcting even a modest top-K slice of the review queue should yield a disproportionate accuracy gain. A real before/after simulation &mdash; retrain on the training embeddings with the queue's top-K items relabeled, evaluate on two untouched test slices &mdash; told a different story.</p>
+        <p>The simulation overwrites the labels of the queue's top-K training images with the model's own prediction, retrains once per K, and scores two test slices: 221 reviewed images whose label the workers kept, and the full test set with the 54 confirmed errors relabelled.</p>
       </div>
       <figure>
         <img src="figures/04_before_after_impact.png" alt="Line chart of classifier accuracy vs. number of review-queue items corrected">
-        <figcaption>Fig. 3 &mdash; accuracy is flat or slightly worse for every K from 50 to 1,000. Only correcting nearly the entire flagged set (5,320 of 50,000 images) produces a clear gain.</figcaption>
+        <figcaption>Fig. 3. Left: the 221-image subset stays within its noise (about 3.4 points) up to K = 1,000 and reaches 56.1% at K = 5,320. Right: the full test set rises from 82.3% to 83.3% at K = 1,000 and to 86.8% at K = 5,320.</figcaption>
       </figure>
-      <div class="callout">At ~20% flagged-item precision, <strong>naively auto-correcting a small top slice isn't obviously better than doing nothing</strong>. QA only pays off once a human reviews each flag before correcting it.</div>
+      <div class="callout">Each K was run once, with <strong>no control arm</strong> (dropping the flagged rows, or relabelling random rows). The gain could come from fixing real errors or from making the labels agree with the model, and no human review was tested.</div>
     </section>
 
     <section class="track" id="limits">
       <div class="track-head"><span class="num">07</span></div>
       <h2>Limitations</h2>
       <div class="prose">
-        <p>Ground truth exists for only 275 of 60,000 images &mdash; the ones the <em>original 2021</em> cleanlab run happened to flag and send to human review. The 1,005 unreviewed test-set flags (and every flagged training-set image) can only be spot-checked qualitatively, not scored. The correction simulation also assumes every "corrected" label is the model's own top guess, accepted without a real reviewer &mdash; a simplification the results above show matters directly. Single dataset, single domain, no inter-annotator or SLA monitoring over time.</p>
+        <p>Ground truth exists for only 275 of 60,000 images: the ones the <em>original 2021</em> cleanlab run happened to flag and send to human review. Inside that pool the precision equals the base rate. The 1,005 unreviewed test-set flags (and every flagged training-set image) can only be spot-checked qualitatively, not scored. The correction simulation accepts the model's own top guess as every "corrected" label, with no reviewer, no control arm and one run per K. Calibration was not measured. Single dataset, single domain, no inter-annotator or SLA monitoring over time.</p>
       </div>
     </section>
 
