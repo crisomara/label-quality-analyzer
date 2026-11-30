@@ -1,0 +1,2 @@
+# Count the code, not the notebooks, in GitHub's language bar.
+*.ipynb linguist-documentation
