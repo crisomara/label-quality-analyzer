@@ -21,9 +21,12 @@ GT_DIR = PROJECT_ROOT / "data" / "raw" / "label_errors_ground_truth"
 
 
 def load_cifar10(root: Path = CIFAR_DIR):
-    """Return (train_dataset, test_dataset) — torchvision CIFAR10, PIL images, no transform."""
-    train_ds = CIFAR10(root=str(root), train=True, download=False)
-    test_ds = CIFAR10(root=str(root), train=False, download=False)
+    """Return (train_dataset, test_dataset) — torchvision CIFAR10, PIL images, no transform.
+
+    Downloads CIFAR-10 (~170MB) into `root` on the first call; torchvision checks the
+    files that are already there and skips the download after that."""
+    train_ds = CIFAR10(root=str(root), train=True, download=True)
+    test_ds = CIFAR10(root=str(root), train=False, download=True)
     return train_ds, test_ds
 
 

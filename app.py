@@ -177,8 +177,8 @@ with st.container(border=True):
         "**How to use it**\n"
         "- **Classifier performance** — the model's actual image-classification "
         "accuracy, overall and per class.\n"
-        "- **Review queue explorer** — filter the 6,439 flagged images by class, "
-        "category, or split; page through them; click **Inspect** on any "
+        "- **Review queue explorer** — filter the 6,439 flagged images by class "
+        "or split; page through them; click **Inspect** on any "
         "thumbnail for a full-size view against the model's prediction and the "
         "published ground truth.\n"
         "- **Where the errors live** — which classes get confused with which, "
@@ -261,11 +261,22 @@ with tab_queue:
     classes = sorted(queue_df["true_label_name"].unique())
     categories = sorted(queue_df["review_category"].unique())
 
-    fc1, fc2, fc3, fc4 = st.columns([1, 1, 1, 1])
+    # A filter with a single option cannot change anything, so only offer the
+    # category filter when the queue actually holds more than one category.
+    if len(categories) > 1:
+        fc1, fc2, fc3, fc4 = st.columns([1, 1, 1, 1])
+        category_filter = fc2.multiselect("Review category", categories)
+    else:
+        fc1, fc3, fc4 = st.columns([1, 1, 1])
+        category_filter = []
     class_filter = fc1.multiselect("Given label", classes)
-    category_filter = fc2.multiselect("Review category", categories)
     split_filter = fc3.selectbox("Split", ["all", "train", "test"])
     sort_by = fc4.selectbox("Sort by", ["Confidence gap (margin)", "Quality score (worst first)"])
+    if len(categories) == 1:
+        st.caption(
+            f"Every flagged image in this run has the review category `{categories[0]}`, "
+            "so there is no category filter."
+        )
 
     filtered = queue_df.copy()
     if class_filter:
@@ -285,6 +296,12 @@ with tab_queue:
         st.session_state.page = 0
     if "selected_id" not in st.session_state:
         st.session_state.selected_id = None
+    # Go back to the first page whenever the filters or the sort order change,
+    # so the top-ranked images of the new selection are the ones shown.
+    selection = (tuple(class_filter), tuple(category_filter), split_filter, sort_by)
+    if st.session_state.get("selection") != selection:
+        st.session_state.selection = selection
+        st.session_state.page = 0
 
     page_size = 18
     n_pages = max(1, (len(filtered) - 1) // page_size + 1)
@@ -329,8 +346,16 @@ with tab_queue:
                         f"**Ground truth (MTurk-verified):** "
                         f"{'✅ confirmed label error' if confirmed else '❌ not a confirmed error'}"
                     )
+                elif row["split"] == "test":
+                    n_reviewed = int(val_df["gt_reviewed"].sum())
+                    d2.markdown(
+                        "**Ground truth:** none. This test image is not among the "
+                        f"{n_reviewed:,} test images that MTurk workers reviewed."
+                    )
                 else:
-                    d2.markdown("**Ground truth:** not independently reviewed (train-set image)")
+                    d2.markdown(
+                        "**Ground truth:** none. Only test images were reviewed (train-set image)."
+                    )
                 if st.button("Close", key="close_detail"):
                     st.session_state.selected_id = None
                     st.rerun()
