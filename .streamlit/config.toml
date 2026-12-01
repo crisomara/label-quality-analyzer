@@ -1,6 +1,8 @@
 [theme]
 base = "light"
-primaryColor = "#78C51C"
+# GREEN_MID in app.py: white chip text on it is 6.2:1, and it is 5.4:1 on the
+# background, so focus borders and selected states stay visible.
+primaryColor = "#2A6F2B"
 backgroundColor = "#EEF2E3"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#0B2B20"

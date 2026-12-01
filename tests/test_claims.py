@@ -143,3 +143,26 @@ def test_demo_shows_the_base_rate_next_to_the_precision():
     chart_specs = "".join(c.proto.spec for c in at.get("plotly_chart"))
     assert "suggested by cleanlab" in chart_specs
     assert "MTurk-guessed" not in chart_specs
+
+
+def test_summary_holds_only_computed_values():
+    summary = json.loads((ASSETS / "summary.json").read_text())
+    # README.md, docs/index.html and the demo quote the 5-fold CV baseline as 82.9%.
+    assert summary["baseline_accuracy_pct"] == 82.9
+    assert (summary["n_flagged"], summary["n_total"]) == (6_439, 60_000)
+    assert set(summary) == {"baseline_accuracy_pct", "n_flagged", "n_total", "before_after_impact"}
+
+
+def test_per_class_accuracy_ranking(val):
+    # The demo's classifier caption calls this the animal-vs-vehicle split.
+    correct = val["true_label_name"] == val["predicted_label_name"]
+    acc = (100 * correct.groupby(val["true_label_name"]).mean()).round(1).sort_values()
+    assert list(acc.index[:2]) == ["cat", "dog"]
+    assert list(acc.index[-2:]) == ["ship", "automobile"]
+    assert (acc["cat"], acc["dog"], acc["automobile"], acc["ship"]) == (69.5, 75.7, 89.5, 88.2)
+
+
+def test_demo_and_pages_copy_has_no_em_dashes():
+    files = ["app.py", "src/demo_logic.py", "docs/index.html"]
+    found = [(f, w) for f in files for w in ("—", "&mdash;") if w in (ROOT / f).read_text(encoding="utf-8")]
+    assert not found, found

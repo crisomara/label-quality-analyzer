@@ -1,8 +1,4 @@
 {
-  "precision_reviewed_pct": 20.2,
-  "precision_reviewed_frac": "23/114",
-  "recall_known_errors_pct": 42.6,
-  "recall_known_errors_frac": "23/54",
   "baseline_accuracy_pct": 82.9,
   "n_flagged": 6439,
   "n_total": 60000,

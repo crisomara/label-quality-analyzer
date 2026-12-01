@@ -8,7 +8,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from torchvision.datasets import CIFAR10
 
 CLASS_NAMES = [
     "airplane", "automobile", "bird", "cat", "deer",
@@ -24,7 +23,10 @@ def load_cifar10(root: Path = CIFAR_DIR):
     """Return (train_dataset, test_dataset) — torchvision CIFAR10, PIL images, no transform.
 
     Downloads CIFAR-10 (~170MB) into `root` on the first call; torchvision checks the
-    files that are already there and skips the download after that."""
+    files that are already there and skips the download after that. torchvision is
+    imported here, not at module level, so the rest of this module works without it."""
+    from torchvision.datasets import CIFAR10
+
     train_ds = CIFAR10(root=str(root), train=True, download=True)
     test_ds = CIFAR10(root=str(root), train=False, download=True)
     return train_ds, test_ds
@@ -74,6 +76,11 @@ def build_master_dataframe(train_ds, test_ds, mturk_df: pd.DataFrame) -> pd.Data
 
     global_id: 0..49999 = train set (in torchvision order),
                50000..59999 = test set (in torchvision order == label-errors' `id`).
+
+    The ground-truth columns use nullable dtypes: gt_confirmed_error is "boolean"
+    and gt_mturk_given_votes / gt_guessed_label are "Int64", all <NA> for images
+    that were never reviewed (every train image and most test images).
+    gt_reviewed is a plain bool.
     """
     train_labels = np.array(train_ds.targets)
     test_labels = np.array(test_ds.targets)
@@ -87,28 +94,23 @@ def build_master_dataframe(train_ds, test_ds, mturk_df: pd.DataFrame) -> pd.Data
     })
     df["true_label_name"] = df["true_label"].map(lambda i: CLASS_NAMES[i])
 
-    # Attach ground-truth review status (test set only — that's what was audited
+    # Attach ground-truth review status (test set only: that's what was audited
     # and human-verified by the cleanlab/label-errors project).
-    df["gt_reviewed"] = False
-    df["gt_confirmed_error"] = pd.NA
-    df["gt_mturk_given_votes"] = pd.NA
-    df["gt_guessed_label"] = pd.NA
-    df["gt_guessed_label_name"] = pd.NA
-
-    test_mask = df["split"] == "test"
-    test_idx_in_df = df.index[test_mask]
-    split_index_for_test = df.loc[test_mask, "split_index"].values
-
-    reviewed_lookup = mturk_df.to_dict("index")
-    for row_pos, s_idx in zip(test_idx_in_df, split_index_for_test):
-        rec = reviewed_lookup.get(int(s_idx))
-        if rec is not None:
-            df.at[row_pos, "gt_reviewed"] = True
-            df.at[row_pos, "gt_confirmed_error"] = bool(rec["confirmed_error"])
-            df.at[row_pos, "gt_mturk_given_votes"] = int(rec["mturk_given_votes"])
-            df.at[row_pos, "gt_guessed_label"] = int(rec["our_guessed_label"])
-            df.at[row_pos, "gt_guessed_label_name"] = rec["our_guessed_label_name"]
-
+    gt = (
+        mturk_df[["confirmed_error", "mturk_given_votes", "our_guessed_label", "our_guessed_label_name"]]
+        .rename(columns={
+            "confirmed_error": "gt_confirmed_error",
+            "mturk_given_votes": "gt_mturk_given_votes",
+            "our_guessed_label": "gt_guessed_label",
+            "our_guessed_label_name": "gt_guessed_label_name",
+        })
+        .astype({"gt_confirmed_error": "boolean", "gt_mturk_given_votes": "Int64", "gt_guessed_label": "Int64"})
+        .rename_axis("split_index")
+        .reset_index()
+        .assign(split="test")
+    )
+    df = df.merge(gt, on=["split", "split_index"], how="left", validate="one_to_one")
+    df.insert(df.columns.get_loc("gt_confirmed_error"), "gt_reviewed", df["gt_confirmed_error"].notna().to_numpy())
     return df
 
 

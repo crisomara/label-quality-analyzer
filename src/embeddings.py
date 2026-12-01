@@ -64,6 +64,10 @@ class _ArrayImageDataset(Dataset):
 
 
 def load_frozen_mobilenet() -> torch.nn.Module:
+    """ImageNet-pretrained MobileNetV2 in eval mode with every parameter frozen.
+
+    The first call downloads the weights (about 14 MB) into torch's cache
+    directory (~/.cache/torch by default); later calls read them from there."""
     model = mobilenet_v2(weights=MobileNet_V2_Weights.IMAGENET1K_V1)
     model.eval()
     for p in model.parameters():
@@ -101,6 +105,7 @@ def extract_embeddings(
 
 
 def cache_path(cache_dir: Path, name: str) -> Path:
+    """Return cache_dir / name, creating cache_dir (and its parents) if missing."""
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir / name

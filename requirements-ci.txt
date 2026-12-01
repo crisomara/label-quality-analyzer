@@ -1,14 +1,12 @@
-# Lightweight environment for CI: the Streamlit demo, the pure-Python QA and
-# database modules, and the test/lint tooling. torch/torchvision (only needed
-# to re-run the notebooks and src/embeddings.py) are deliberately left out.
-numpy
-pandas
-pyarrow
-scikit-learn
-cleanlab
-streamlit
-plotly
-pillow
+# Lightweight environment for CI: the demo runtime set (pinned in
+# requirements.txt), the pure-Python QA and database modules, and the test and
+# lint tooling. torch/torchvision (only needed to re-run the notebooks and
+# src/embeddings.py) are deliberately left out. The lint and notebook jobs in
+# ci.yml install their ruff and nbformat pins from this file.
+-r requirements.txt
+scikit-learn==1.9.1
+cleanlab==2.9.0
+scipy==1.17.1
 nbformat==5.11.1
 pytest==9.2.0
 pytest-cov==7.1.0

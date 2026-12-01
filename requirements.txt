@@ -1,16 +1,10 @@
---extra-index-url https://download.pytorch.org/whl/cpu
-torch
-torchvision
-pandas
-pyarrow
-numpy
-scikit-learn
-cleanlab
-matplotlib
-seaborn
-jupyter
-requests
-tqdm
-streamlit
-plotly
-pillow
+# Runtime dependencies of the Streamlit demo (app.py): this is the file Streamlit
+# Community Cloud installs. Pinned to the versions CI tests (Python 3.11);
+# Dependabot proposes the bumps. Re-running the notebooks needs more, see
+# requirements-pipeline.txt.
+numpy==2.4.6
+pandas==3.1.1
+pillow==13.0.0
+plotly==7.2.0
+pyarrow==26.0.1
+streamlit==1.67.0

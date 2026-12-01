@@ -35,10 +35,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: pip install pip-audit
-      # requirements.txt is what Streamlit Community Cloud installs (CPU torch
-      # from the PyTorch index); audit the fully resolved tree.
+      - run: pip install pip-audit==2.10.1
+      # requirements.txt is what Streamlit Community Cloud installs;
+      # requirements-pipeline.txt adds the notebook stack (CPU torch from the
+      # PyTorch index). Audit each fully resolved tree.
       - run: pip-audit --requirement requirements.txt --progress-spinner off
+      - run: pip-audit --requirement requirements-pipeline.txt --progress-spinner off
       - run: pip-audit --requirement requirements-ci.txt --progress-spinner off
 
   codeql:

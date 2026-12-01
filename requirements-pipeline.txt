@@ -1,0 +1,15 @@
+# Everything needed to re-run the notebooks and scripts/build_demo_bundle.py:
+# the demo runtime set, cleanlab and scikit-learn (pinned to the CI-tested
+# versions), and the CPU-only training and plotting stack. torch, torchvision,
+# matplotlib, seaborn and jupyter are not installed in CI, so no tested pin
+# exists for them yet; notebook 02 records torch 2.13.0+cpu for the committed
+# results.
+--extra-index-url https://download.pytorch.org/whl/cpu
+-r requirements.txt
+scikit-learn==1.9.1
+cleanlab==2.9.0
+torch
+torchvision
+matplotlib
+seaborn
+jupyter

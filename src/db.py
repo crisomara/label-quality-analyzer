@@ -58,52 +58,56 @@ CREATE INDEX IF NOT EXISTS idx_images_true_label ON images(true_label);
 """
 
 
+IMAGE_COLS = [
+    "global_id", "split", "split_index", "true_label", "true_label_name",
+    "predicted_label", "predicted_label_name", "pred_prob_true_label",
+    "pred_prob_max", "margin", "cl_flagged", "cl_quality_score",
+    "gt_reviewed", "gt_confirmed_error", "gt_mturk_given_votes",
+    "gt_guessed_label", "gt_guessed_label_name",
+]
+QUEUE_COLS = ["review_priority", "global_id", "review_category", "margin"]
+DUPLICATE_COLS = ["global_id_a", "global_id_b", "class_label", "cosine_similarity"]
+
+
 def get_connection(db_path: Path) -> sqlite3.Connection:
+    """Open (creating it if needed) the SQLite file at db_path with foreign keys
+    enforced, and create any missing tables and indexes."""
     conn = sqlite3.connect(str(db_path))
+    conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
     return conn
 
 
-def _to_nullable_int(series: pd.Series) -> pd.Series:
-    return series.astype("Int64")
-
-
-def load_images(conn: sqlite3.Connection, df: pd.DataFrame) -> None:
-    cols = [
-        "global_id", "split", "split_index", "true_label", "true_label_name",
-        "predicted_label", "predicted_label_name", "pred_prob_true_label",
-        "pred_prob_max", "margin", "cl_flagged", "cl_quality_score",
-        "gt_reviewed", "gt_confirmed_error", "gt_mturk_given_votes",
-        "gt_guessed_label", "gt_guessed_label_name",
+def _rows(df: pd.DataFrame, cols: list) -> list:
+    """df[cols] as tuples of plain Python values that sqlite3 can bind: numpy
+    scalars unwrapped, every missing value (NaN, None, pd.NA) as None. Booleans
+    are stored as 0/1."""
+    return [
+        tuple(None if pd.isna(v) else (v.item() if hasattr(v, "item") else v) for v in row)
+        for row in df[cols].itertuples(index=False, name=None)
     ]
-    out = df[cols].copy()
-    out["cl_flagged"] = out["cl_flagged"].astype(int)
-    out["gt_reviewed"] = out["gt_reviewed"].astype(int)
-    out["gt_confirmed_error"] = out["gt_confirmed_error"].map(
-        lambda v: int(v) if pd.notna(v) else None
-    )
-    out["gt_mturk_given_votes"] = out["gt_mturk_given_votes"].map(
-        lambda v: int(v) if pd.notna(v) else None
-    )
-    out["gt_guessed_label"] = out["gt_guessed_label"].map(
-        lambda v: int(v) if pd.notna(v) else None
-    )
-    conn.execute("DELETE FROM images")
-    out.to_sql("images", conn, if_exists="append", index=False)
-    conn.commit()
 
 
-def load_review_queue(conn: sqlite3.Connection, queue_df: pd.DataFrame) -> None:
-    cols = ["review_priority", "global_id", "review_category", "margin"]
-    conn.execute("DELETE FROM review_queue")
-    queue_df[cols].to_sql("review_queue", conn, if_exists="append", index=False)
-    conn.commit()
+def _insert(conn: sqlite3.Connection, table: str, cols: list, df: pd.DataFrame) -> None:
+    placeholders = ", ".join("?" for _ in cols)
+    conn.executemany(f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})", _rows(df, cols))
 
 
-def load_near_duplicates(conn: sqlite3.Connection, dup_df: pd.DataFrame) -> None:
-    conn.execute("DELETE FROM near_duplicates")
-    if len(dup_df):
-        dup_df[["global_id_a", "global_id_b", "class_label", "cosine_similarity"]].to_sql(
-            "near_duplicates", conn, if_exists="append", index=False
-        )
-    conn.commit()
+def load_all(conn: sqlite3.Connection, images_df: pd.DataFrame, queue_df: pd.DataFrame,
+             dup_df: pd.DataFrame) -> None:
+    """Replace the contents of all three tables in a single transaction.
+
+    Deletes every existing row (children first, so the foreign keys hold at each
+    step), then inserts the images before the queue and duplicate rows that
+    reference them. Any error, including a queue or duplicate row whose global_id
+    is not in images_df (sqlite3.IntegrityError), rolls the whole load back and
+    leaves the previous contents in place.
+    """
+    with conn:
+        conn.execute("DELETE FROM near_duplicates")
+        conn.execute("DELETE FROM review_queue")
+        conn.execute("DELETE FROM images")
+        _insert(conn, "images", IMAGE_COLS, images_df)
+        _insert(conn, "review_queue", QUEUE_COLS, queue_df)
+        if len(dup_df):
+            _insert(conn, "near_duplicates", DUPLICATE_COLS, dup_df)

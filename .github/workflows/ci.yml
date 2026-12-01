@@ -21,7 +21,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: pip install ruff==0.14.0
+      # The ruff pin lives in requirements-ci.txt, where Dependabot bumps it.
+      - run: pip install "$(grep -E '^ruff==' requirements-ci.txt)"
       - run: ruff check --output-format=github .
 
   notebooks:
@@ -33,7 +34,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: pip install nbformat==5.10.4
+      - run: pip install "$(grep -E '^nbformat==' requirements-ci.txt)"
       # Schema-validate every notebook and report sizes. The notebooks are not
       # executed: they download CIFAR-10 and extract 60k CNN embeddings.
       - name: Validate notebooks
@@ -66,7 +67,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: requirements-ci.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-ci.txt
       - run: pip install -r requirements-ci.txt
       - run: pytest -q --cov=src --cov-report=xml --cov-report=term
       - uses: actions/upload-artifact@v7
